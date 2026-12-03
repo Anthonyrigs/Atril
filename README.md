@@ -8,9 +8,10 @@ App web para aprender piano acústico. Escucha el piano por el micrófono de la 
 - Cascada de notas, como en Artie: las barras caen hacia el teclado y su largo indica cuánto mantener la tecla. Al llegar a la línea roja se espera a que toques. Incluye control de velocidad (50/75/100 %) y metrónomo opcional.
 - Partitura en clave de sol y de fa como vista alternativa, con nombres de nota (Do, Re, Mi…) y digitación.
 - Teclado en pantalla que ilumina la tecla que toca. Al pulsarlo suena y cuenta como si tocaras.
-- 10 lecciones, desde el Do central hasta la *Oda a la alegría*, *Au clair de la lune* y *Jingle Bells*.
+- 11 lecciones, desde el Do central hasta la *Oda a la alegría* con las dos manos, *Au clair de la lune* y *Jingle Bells*.
+- Selector de mano: practica solo la derecha, solo la izquierda o las dos. La mano que no practicas se ve atenuada y no hace falta tocarla.
 - Botón «Escuchar» para oír cómo suena cada pieza.
-- Importación de partituras MusicXML sin comprimir (.musicxml o .xml).
+- Importación de partituras MusicXML (.mxl, .musicxml o .xml), como las que se descargan de MuseScore.
 - Estrellas y progreso guardados en el propio dispositivo.
 
 ## Publicarla con GitHub Pages

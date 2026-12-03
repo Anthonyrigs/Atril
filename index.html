@@ -64,7 +64,7 @@ h2{font-size:22px;margin:34px 0 14px}
   <div class="grid" id="lessons"></div>
   <h2>Tus partituras</h2>
   <div class="grid" id="mine"></div>
-  <p class="note">Las lecciones son arreglos propios de piezas de dominio público. Tus partituras se importan en MusicXML sin comprimir (.musicxml o .xml) y se quedan guardadas solo en este dispositivo.</p>
+  <p class="note">Las lecciones son arreglos propios de piezas de dominio público. Tus partituras se importan en MusicXML (.mxl, .musicxml o .xml) y se quedan guardadas solo en este dispositivo.</p>
   <input id="file" type="file" class="hide">
 </main>
 
@@ -82,7 +82,7 @@ h2{font-size:22px;margin:34px 0 14px}
 .sheet text{font-family:Figtree,system-ui,sans-serif}.sheet text.mu{font-family:'Noto Music',serif}
 .st{color:var(--ink)}.st.cur{color:var(--blue)}.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}
 .fb{display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap;min-height:64px}
-.fb .big{font-size:26px;font-weight:800;flex:1}
+.fb .big{font-size:26px;font-weight:800;flex:1 1 300px}
 .fb .det{color:#bdb5a6;font-size:15px;min-width:120px;text-align:right}
 .fb .tg select{font:inherit;font-size:16px;background:#4a443b;color:#f3efe6;border:0;border-radius:8px;padding:4px 6px;min-height:32px}
 .fb .tg input[type=range]{width:90px;height:auto;accent-color:var(--felt)}
@@ -110,6 +110,7 @@ h2{font-size:22px;margin:34px 0 14px}
   </div>
   <div class="fb">
     <span class="big" id="msg"></span>
+    <label class="tg" id="handBox">Mano <select id="hand"><option value="both">Las dos</option><option value="R">Derecha</option><option value="L">Izquierda</option></select></label>
     <label class="tg">Velocidad <select id="speed"><option value=".5">50%</option><option value=".75" selected>75%</option><option value="1">100%</option></select></label>
     <label class="tg"><input id="metro" type="checkbox"> Metrónomo</label>
     <label class="tg">Sensibilidad <input id="sens2" type="range" min="1" max="10" value="6"></label>
@@ -142,7 +143,8 @@ const LESSONS=[
  {id:'l7',t:'Escala de Do mayor',d:'El pulgar pasa por debajo después del Mi para llegar hasta el Do agudo.',bpm:76,r:'C4@1 D4@2 E4@3 F4@1 | G4@2 A4@3 B4@4 C5@5 | C5@5 B4@4 A4@3 G4@2 | F4@1 E4@3 D4@2 C4@1'},
  {id:'l8',t:'Pregunta y respuesta',d:'Las dos manos por turnos: la izquierda pregunta, la derecha responde.',bpm:84,l:'C3@5 D3@4 E3@3 F3@2 | G3@1:4 | R:4 | R:4',r:'R:4 | R:4 | G4@5 F4@4 E4@3 D4@2 | C4@1:4'},
  {id:'l9',t:'Au clair de la lune',d:'Canción popular francesa con la mano derecha.',bpm:96,r:'C4@1 C4 C4 D4@2 | E4@3:2 D4@2:2 | C4@1 E4@3 D4@2 D4 | C4@1:4 | C4 C4 C4 D4 | E4:2 D4:2 | C4 E4 D4 D4 | C4:4'},
- {id:'l10',t:'Jingle Bells',d:'El estribillo, en posición de Do. Ojo al salto del Sol al Do.',bpm:116,r:'E4@3 E4 E4:2 | E4 E4 E4:2 | E4 G4@5 C4@1 D4@2 | E4@3:4 | F4@4 F4 F4 F4 | F4 E4@3 E4 E4 | E4 D4@2 D4 E4@3 | D4@2:2 G4@5:2'}
+ {id:'l10',t:'Jingle Bells',d:'El estribillo, en posición de Do. Ojo al salto del Sol al Do.',bpm:116,r:'E4@3 E4 E4:2 | E4 E4 E4:2 | E4 G4@5 C4@1 D4@2 | E4@3:4 | F4@4 F4 F4 F4 | F4 E4@3 E4 E4 | E4 D4@2 D4 E4@3 | D4@2:2 G4@5:2'},
+ {id:'l11',t:'Oda con las dos manos',d:'La melodía de la lección 6 con la izquierda acompañando: Do y Sol graves. Practica cada mano sola y luego juntas.',bpm:96,r:'E4@3 E4 F4@4 G4@5 | G4 F4 E4 D4@2 | C4@1 C4 D4 E4 | E4:1.5 D4:.5 D4:2 | E4@3 E4 F4 G4 | G4 F4 E4 D4 | C4@1 C4 D4 E4 | D4@2:1.5 C4@1:.5 C4:2',l:'C3@5:4 | G3@1:4 | C3@5:4 | G3@1:4 | C3@5:4 | G3@1:4 | C3@5:4 | G3@1:2 C3@5:2'}
 ];
 
 /* ---------- utilidades musicales ---------- */
@@ -205,6 +207,26 @@ function parseXML(text,fname){
   return{id:'u'+Date.now(),t:title,bpm:bpm||90,bpmM,notes,user:true};
 }
 
+/* .mxl = MusicXML comprimido (zip) */
+async function unzipMxl(ab){
+  const dv=new DataView(ab),u8=new Uint8Array(ab),td=new TextDecoder();let e=-1;
+  for(let i=ab.byteLength-22;i>=Math.max(0,ab.byteLength-65557);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('El archivo .mxl está dañado.');
+  const files={};let p=dv.getUint32(e+16,true);
+  for(let k=dv.getUint16(e+10,true);k>0;k--){const nl=dv.getUint16(p+28,true);
+    files[td.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),lo:dv.getUint32(p+42,true)};
+    p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true)}
+  const read=async f=>{const st=f.lo+30+dv.getUint16(f.lo+26,true)+dv.getUint16(f.lo+28,true),d=u8.slice(st,st+f.cs);
+    if(f.m===0)return td.decode(d);
+    if(!window.DecompressionStream)throw new Error('Este navegador no abre .mxl. Exporta la partitura como .musicxml sin comprimir.');
+    return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+  let root=null;
+  if(files['META-INF/container.xml']){const m=(await read(files['META-INF/container.xml'])).match(/full-path="([^"]+)"/);if(m)root=m[1]}
+  if(!root||!files[root])root=Object.keys(files).find(k=>!k.startsWith('META-INF')&&/\.(xml|musicxml)$/i.test(k));
+  if(!root)throw new Error('No encuentro la partitura dentro del .mxl.');
+  return read(files[root]);
+}
+
 /* ---------- guardado ---------- */
 let store={done:{},mine:[]};
 try{store=Object.assign(store,JSON.parse(localStorage.getItem('atril.v1')||'{}'))}catch(e){}
@@ -217,7 +239,7 @@ const stars=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 function home(){
   $('lessons').innerHTML=LESSONS.map((L,i)=>`<button class="card" data-l="${i}"><span class="n">Lección ${i+1}</span><b>${esc(L.t)}</b><span>${esc(L.d)}</span><span class="st">${store.done[L.id]?stars(store.done[L.id]):''}</span></button>`).join('');
   $('mine').innerHTML=store.mine.map((P,i)=>`<div class="card" style="cursor:pointer" data-m="${i}"><span class="n">MusicXML</span><b>${esc(P.t)}</b><span>${P.notes.filter(n=>!n.rest).length} notas</span><span class="st">${store.done[P.id]?stars(store.done[P.id]):''}</span><button class="del" data-x="${i}" aria-label="Borrar">Borrar</button></div>`).join('')+
-   `<button class="card imp" id="impBtn"><b>+ Importar partitura</b><span>Archivo MusicXML (.musicxml o .xml). Desde MuseScore: Exportar → MusicXML sin comprimir.</span></button>`;
+   `<button class="card imp" id="impBtn"><b>+ Importar partitura</b><span>Archivo MusicXML (.mxl, .musicxml o .xml), por ejemplo descargado de MuseScore.</span></button>`;
 }
 $('lessons').onclick=e=>{const c=e.target.closest('[data-l]');if(c)open(lessonPiece(LESSONS[+c.dataset.l]),+c.dataset.l)};
 $('mine').onclick=e=>{
@@ -225,8 +247,7 @@ $('mine').onclick=e=>{
   if(e.target.closest('#impBtn')){$('file').click();return}
   const c=e.target.closest('[data-m]');if(c)open(store.mine[+c.dataset.m],-1)};
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;
-  if(/\.mxl$/i.test(f.name)){flash('Ese archivo es MusicXML comprimido (.mxl). Expórtalo sin comprimir (.musicxml).');return}
-  try{const P=parseXML(await f.text(),f.name);store.mine.push(P);save();home()}catch(err){flash(err.message)}};
+  try{const P=parseXML(/\.mxl$/i.test(f.name)?await unzipMxl(await f.arrayBuffer()):await f.text(),f.name);store.mine.push(P);save();home()}catch(err){flash(err.message)}};
 function flash(t){const d=document.createElement('div');d.className='done';d.innerHTML=`<div><p style="color:var(--ink);font-size:18px">${esc(t)}</p><nav><button class="btn-felt">Vale</button></nav></div>`;d.onclick=()=>d.remove();document.body.append(d)}
 
 /* ---------- audio: micrófono y detección de tono (McLeod) ---------- */
@@ -304,13 +325,19 @@ function open(P,i){
   const g=new Map();
   for(const n of P.notes){const k=Math.round(n.t*1000);if(!g.has(k))g.set(k,{t:n.t,n:[]});g.get(k).n.push(n)}
   steps=[...g.values()].sort((a,b)=>a.t-b.t);
-  steps.forEach(s=>{s.play=s.n.filter(n=>!n.rest&&!n.tie);s.mid=[...new Set(s.play.map(n=>n.m))]});
+  hasR=P.notes.some(n=>!n.rest&&n.st===1);hasL=P.notes.some(n=>!n.rest&&n.st===2);
+  $('handBox').classList.toggle('hide',!(hasR&&hasL));$('hand').value=hand;applyHand();
   endT=Math.max(...P.notes.map(n=>n.t+n.d));
   $('home').classList.add('hide');$('prac').classList.remove('hide');window.scrollTo(0,0);
   drawSheet();drawKeys();setView(view);
   if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
   restart();
 }
+/* mano: practicar solo derecha, solo izquierda o las dos */
+let hand=store.hand||'both',hasR=true,hasL=false;
+const handOf=()=>hasR&&hasL?hand:'both',active=n=>{const h=handOf();return h==='both'||n.st===(h==='R'?1:2)};
+function applyHand(){steps.forEach(s=>{s.play=s.n.filter(n=>!n.rest&&!n.tie&&active(n));s.mid=[...new Set(s.play.map(n=>n.m))]})}
+$('hand').onchange=()=>{hand=$('hand').value;store.hand=hand;save();applyHand();restart()};
 function restart(){
   mode=null;waiting=false;idx=-1;miss=0;t0=0;lastAdv=0;muteUntil=performance.now()+600;
   document.querySelectorAll('.st').forEach(e=>e.classList.remove('cur','ok','bad'));advance(true);
@@ -341,6 +368,7 @@ function hear(m,screen){
   }else{
     const ps=steps.slice(0,idx).reverse().find(x=>x.play.length);
     if(ps&&ps.mid.some(ok))return; /* la nota anterior aún suena */
+    if(cur.notes.some(n=>!n.rest&&n.t<s.t&&n.t+n.d>=s.t-.01&&ok(n.m)))return; /* nota mantenida (p. ej. la otra mano) */
     if(now-lastAdv>450){miss++;keyFlash(m,'bad');const g=$('s'+idx);g.classList.add('bad');setTimeout(()=>g.classList.remove('bad'),300);
       $('msg').innerHTML=`Eso fue ${nameMidi(m)}. Busca <span class="pop">${nameOf(s.play[0])}</span>`}
   }
@@ -370,7 +398,7 @@ $('listen').onclick=()=>{
   restart();ctx();mode='demo';pt=firstT-2;$('go').classList.add('hide');$('listen').textContent='■ Parar';$('msg').textContent='Escucha cómo suena';
 };
 function demoMark(i){document.querySelectorAll('.st.cur').forEach(e=>e.classList.remove('cur'));$('s'+i)?.classList.add('cur');
-  steps[i].mid.forEach(m=>keyFlash(m,'ok'))}
+  steps[i].n.forEach(n=>{if(!n.rest)keyFlash(n.m,'ok')})}
 
 /* reloj: micrófono + animación */
 let lastTs=0;
@@ -384,7 +412,7 @@ function tick(ts){
     let np=pt+dt*cur.bpm/60*spd;
     if(mode==='wait'){const s=steps[idx];if(s&&np>=s.t){np=s.t;waiting=true}}
     if(mode==='demo'){
-      steps.forEach((s,i)=>{if(s.play.length&&s.t>pt&&s.t<=np){for(const n of s.play)tone(n.m,ctx().currentTime,n.d*60/cur.bpm);demoMark(i)}});
+      steps.forEach((s,i)=>{if(s.n.some(n=>!n.rest)&&s.t>pt&&s.t<=np){for(const n of s.n)if(!n.rest&&!n.tie)tone(n.m,ctx().currentTime,n.d*60/cur.bpm);demoMark(i)}});
       if(np>endT+.5){restart();muteUntil=performance.now()+900;return}
     }
     if($('metro').checked&&Math.floor(np)>Math.floor(pt))click(((Math.floor(np)%cur.bpmM)+cur.bpmM)%cur.bpmM===0);
@@ -412,9 +440,10 @@ function drawFall(){
     for(const n of s.n){
       if(n.rest)continue;const k=kG[n.m];if(!k)continue;
       const y1=lineY-(n.t-pt)*ppb,y0=y1-n.d*ppb+3;if(y1<0||y0>Hc)continue;
-      const x=k.x*sx+2,w=k.w*sx-4,done=i<idx,isCur=i===idx&&mode!=='demo';
+      const x=k.x*sx+2,w=k.w*sx-4,on=active(n),done=i<idx&&on,isCur=i===idx&&mode!=='demo'&&on;
       g.globalAlpha=done?.5:1;
-      g.fillStyle=done?'#2f9e6e':n.tie?'#6b6458':n.st===2?'#e3a23b':'#3d7cf0';
+      if(!on)g.globalAlpha=.35;
+      g.fillStyle=!on?'#7a7264':done?'#2f9e6e':n.tie?'#6b6458':n.st===2?'#e3a23b':'#3d7cf0';
       rr(g,x,y0,w,y1-y0,7);g.fill();
       if(isCur){g.lineWidth=3;g.strokeStyle='#fff';g.stroke()}
       g.globalAlpha=1;
@@ -483,7 +512,7 @@ function drawSheet(){
 /* ---------- teclado ---------- */
 let kLo=48,kHi=83,kG={},kU=1;
 function drawKeys(){
-  const ms=steps.flatMap(s=>s.mid);let lo=ms.length?Math.min(...ms):60,hi=ms.length?Math.max(...ms):71;
+  const ms=steps.flatMap(s=>s.n.filter(n=>!n.rest).map(n=>n.m));let lo=ms.length?Math.min(...ms):60,hi=ms.length?Math.max(...ms):71;
   lo-=((lo%12)+12)%12;hi+=11-((hi%12)+12)%12;
   while(hi-lo+1<24){if(lo>48)lo-=12;else hi+=12}
   kLo=lo;kHi=hi;kG={};
@@ -499,7 +528,7 @@ function keysMark(){document.querySelectorAll('#kb .cur').forEach(e=>e.classList
 function keyFlash(m,c){const k=$('k'+m);if(!k)return;k.classList.add(c);setTimeout(()=>{k.classList.remove(c);keysMark()},260)}
 
 home();
-window.__atril={hear,st:()=>({pt,idx,mode,waiting}),LESSONS,open:i=>open(lessonPiece(LESSONS[i]),i),detect,parseXML};
+window.__atril={hear,hearAt:m=>{if(steps[idx])pt=Math.max(pt,steps[idx].t);hear(m,true)},st:()=>({pt,idx,mode,waiting}),LESSONS,open:i=>open(lessonPiece(LESSONS[i]),i),detect,parseXML};
 }
 </script>
 </body>
