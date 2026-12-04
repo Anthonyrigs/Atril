@@ -251,10 +251,10 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
 function flash(t){const d=document.createElement('div');d.className='done';d.innerHTML=`<div><p style="color:var(--ink);font-size:18px">${esc(t)}</p><nav><button class="btn-felt">Vale</button></nav></div>`;d.onclick=()=>d.remove();document.body.append(d)}
 
 /* ---------- audio: micrófono y detección de tono (McLeod) ---------- */
-let ac=null,an=null,buf=null,micOn=false,thr=.012;
+let ac=null,an=null,an2=null,buf=null,spec=null,micOn=false,thr=.001,noise=.002,gk=2.7;
 function ctx(){if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
-const sensToThr=v=>.045*Math.pow(.7,v); // 1..10
-function setSens(v){thr=sensToThr(+v);$('sens').value=v;$('sens2').value=v;store.sens=+v;save()}
+/* sensibilidad 1..10: cuánto por encima del ruido de fondo debe sonar una nota */
+function setSens(v){gk=1.4+(10-v)*.35;$('sens').value=v;$('sens2').value=v;store.sens=+v;save()}
 setSens(store.sens||6);
 $('sens').oninput=()=>setSens($('sens').value);$('sens2').oninput=()=>setSens($('sens2').value);
 async function startMic(){
@@ -262,7 +262,11 @@ async function startMic(){
   try{
     ctx();
     const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    an=ac.createAnalyser();an.fftSize=2048;ac.createMediaStreamSource(st).connect(an);buf=new Float32Array(an.fftSize);
+    const hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=55;
+    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5000;
+    ac.createMediaStreamSource(st).connect(hp);hp.connect(lp);
+    an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;lp.connect(an);buf=new Float32Array(an.fftSize);
+    an2=ac.createAnalyser();an2.fftSize=8192;an2.smoothingTimeConstant=0;lp.connect(an2);spec=new Float32Array(an2.frequencyBinCount);
     micOn=true;$('micBtn').classList.add('hide');$('micTxt').textContent='Escuchando…';return true;
   }catch(e){flash(location.protocol!=='https:'&&location.hostname!=='localhost'?'El micrófono solo funciona si la página se abre con https://.':'No he podido usar el micrófono. Revisa el permiso del navegador para esta página.');return false}
 }
@@ -277,17 +281,46 @@ function detect(b,sr){
   let L=1;while(L<maxL&&nsdf[L]>0)L++;
   const pk=[];let top=0;
   while(L<maxL){if(nsdf[L]>0){let p=L,v=nsdf[L];while(L<maxL&&nsdf[L]>0){if(nsdf[L]>v){v=nsdf[L];p=L}L++}pk.push([p,v]);if(v>top)top=v}else L++}
-  if(!pk.length||top<.6)return{r,f:0};
+  if(!pk.length||top<.5)return{r,f:0};
   const [p,v]=pk.find(k=>k[1]>=.86*top),a=nsdf[p-1],c=nsdf[p+1],den=a-2*v+c;
   const lag=p+(den?(a-c)/(2*den):0),f=sr/lag;
   return f>1800?{r,f:0}:{r,f,c:v};
+}
+/* Detección guiada por la partitura: como sabemos qué nota toca, buscamos sus armónicos
+   en el espectro. Funciona con poco volumen, con ruido de fondo y con varias notas a la vez. */
+let tgt={},tgtFor=-1;
+function sal(m){
+  const sr=ac.sampleRate,bw=sr/an2.fftSize,f0=440*2**((m-69)/12);let sum=0,n=0;
+  for(let h=1;h<=6;h++){const fh=f0*h;if(fh>4800)break;const b=Math.round(fh/bw);let mx=-200;
+    for(let k=b-1;k<=b+1;k++)if(spec[k]>mx)mx=spec[k];sum+=10**(mx/20);n++}
+  return n?sum/n:0;
+}
+function targetStep(now){
+  if(!an2||mode!=='wait'||!steps[idx]||now<muteUntil)return;
+  if(tgtFor!==idx){tgt={};tgtFor=idx}
+  an2.getFloatFrequencyData(spec);
+  const bw=ac.sampleRate/an2.fftSize;let bg=0,nb=0;
+  for(let k=Math.round(60/bw);k<Math.round(4000/bw);k+=3){bg+=10**(spec[k]/20);nb++}bg/=nb;
+  const oct=$('oct').checked,cands=new Set();
+  for(const m of steps[idx].mid){cands.add(m);if(oct){cands.add(m-12);cands.add(m+12)}}
+  for(const m of cands){
+    const S=sal(m),N=(sal(m-1)+sal(m+1))/2,h=tgt[m]||(tgt[m]={v:[],ok:0});
+    h.v.push(S);if(h.v.length>15)h.v.shift();
+    const lo=Math.min(...h.v),present=S>N*2.2&&S>bg*(gk+2),jump=h.v.length>=3&&S>lo*2;
+    h.ok=present&&(jump||h.ok)?h.ok+1:0;
+    if(h.ok>=2){lastEv=m;peak=0;armed=false;stab={m:-1,n:0};hear(m,true);return}
+  }
 }
 /* Una nota nueva se reconoce si: (1) suena tras un silencio, (2) hay un ataque (golpe de martillo),
    (3) el sonido había decaído y vuelve a subir, o (4) cambia la altura y se mantiene estable. */
 let hist=[],since=0,onset=0,stab={m:-1,n:0},lastEv=-1,muteUntil=0,peak=0,armed=false,armMin=1,clickAt=0;
 function micStep(){
   an.getFloatTimeDomainData(buf);
+  let r0=0;for(let i=0;i<buf.length;i++)r0+=buf[i]*buf[i];r0=Math.sqrt(r0/buf.length);
+  /* el umbral sigue al ruido de fondo: baja rápido, sube despacio */
+  noise=r0<noise?noise*.9+r0*.1:noise*.997+r0*.003;thr=Math.max(.0004,noise*gk);
   const {r,f}=detect(buf,ac.sampleRate),now=performance.now();
+  targetStep(now);
   const lv=Math.min(100,r/(thr*4)*100)+'%';$('lvl').style.width=lv;$('lvl2').style.width=lv;
   let hf=0;for(let i=1;i<buf.length;i++){const d=buf[i]-buf[i-1];hf+=d*d}hf=Math.sqrt(hf/buf.length);
   hist.push(hf);if(hist.length>8)hist.shift();
@@ -296,7 +329,8 @@ function micStep(){
   if(onset&&now-onset>300)onset=0;
   if(lastEv>=0){if(r>peak)peak=r;if(!armed&&r<peak*.45){armed=true;armMin=r}if(armed&&r<armMin)armMin=r}
   if(f){
-    const m=Math.round(69+12*Math.log2(f/440));
+    const mf=69+12*Math.log2(f/440);
+    const m=stab.m>=0&&Math.abs(mf-stab.m)<.7?stab.m:Math.round(mf); /* tolera pianos algo desafinados */
     stab=m===stab.m?{m,n:stab.n+1}:{m,n:1};
     let fire=false;
     if(stab.n>=3){

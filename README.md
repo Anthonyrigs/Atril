@@ -4,7 +4,8 @@ App web para aprender piano acústico. Escucha el piano por el micrófono de la 
 
 ## Qué incluye (fase 1)
 
-- Detección de notas por micrófono (método McLeod) y detección de ataque, para reconocer también notas repetidas.
+- Detección guiada por la partitura: como la app sabe qué nota toca, busca sus armónicos en el sonido. Funciona con poco volumen y con ruido de fondo. Además hay un detector general (método McLeod) para avisarte cuando tocas otra nota.
+- El umbral de volumen se ajusta solo al ruido de la habitación.
 - Cascada de notas, como en Artie: las barras caen hacia el teclado y su largo indica cuánto mantener la tecla. Al llegar a la línea roja se espera a que toques. Incluye control de velocidad (50/75/100 %) y metrónomo opcional.
 - Partitura en clave de sol y de fa como vista alternativa, con nombres de nota (Do, Re, Mi…) y digitación.
 - Teclado en pantalla que ilumina la tecla que toca. Al pulsarlo suena y cuenta como si tocaras.
@@ -29,6 +30,8 @@ App web para aprender piano acústico. Escucha el piano por el micrófono de la 
 4. Pon la tablet en el atril, a unos 30–60 cm de las cuerdas o de la caja. Si no reconoce las notas, sube la **Sensibilidad**. Si detecta notas que no has tocado, bájala.
 
 ## Límites de esta fase
+
+- Si de fondo suena música con notas de piano (radio, tele, altavoz), la app no puede distinguir si una nota viene de tu piano o del altavoz. Las voces y los ruidos normales sí los tolera.
 
 - Reconoce **una nota cada vez**. En los acordes basta con tocar una de sus notas. La detección real de acordes es la fase 2.
 - La cascada espera a que aciertes, pero aún no puntúa el ritmo ni cuánto mantienes la nota.
